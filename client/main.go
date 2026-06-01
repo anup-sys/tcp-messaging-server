@@ -8,7 +8,11 @@ import (
 )
 
 func main() {
-	conn, err := net.Dial("tcp", "localhost:8080")
+
+	conn, err := net.Dial(
+		"tcp",
+		"localhost:8080",
+	)
 
 	if err != nil {
 		panic(err)
@@ -17,6 +21,7 @@ func main() {
 	defer conn.Close()
 
 	go func() {
+
 		scanner := bufio.NewScanner(conn)
 
 		for scanner.Scan() {

@@ -6,11 +6,6 @@ import (
 	"net"
 )
 
-type Client struct {
-	Conn net.Conn
-	Name string
-}
-
 type Server struct {
 	Address string
 	Clients map[net.Conn]string
@@ -47,8 +42,6 @@ func (s *Server) Start() {
 			continue
 		}
 
-		s.Join <- conn
-
 		go s.handleClient(conn)
 	}
 }
@@ -58,22 +51,26 @@ func (s *Server) handleChannels() {
 		select {
 
 		case conn := <-s.Join:
-			s.Clients[conn] = conn.RemoteAddr().String()
+
+			username := s.Clients[conn]
 
 			s.broadcast(
 				fmt.Sprintf(
-					"[SERVER] %s joined",
-					conn.RemoteAddr().String(),
+					"[SERVER] %s joined chat",
+					username,
 				),
 			)
 
 		case conn := <-s.Leave:
+
+			username := s.Clients[conn]
+
 			delete(s.Clients, conn)
 
 			s.broadcast(
 				fmt.Sprintf(
-					"[SERVER] %s left",
-					conn.RemoteAddr().String(),
+					"[SERVER] %s left chat",
+					username,
 				),
 			)
 
@@ -84,19 +81,34 @@ func (s *Server) handleChannels() {
 }
 
 func (s *Server) handleClient(conn net.Conn) {
+
+	reader := bufio.NewScanner(conn)
+
+	fmt.Fprintln(conn, "Enter username:")
+
+	if !reader.Scan() {
+		conn.Close()
+		return
+	}
+
+	username := reader.Text()
+
+	s.Clients[conn] = username
+
+	s.Join <- conn
+
 	defer func() {
 		s.Leave <- conn
 		conn.Close()
 	}()
 
-	reader := bufio.NewScanner(conn)
-
 	for reader.Scan() {
+
 		text := reader.Text()
 
 		msg := fmt.Sprintf(
 			"%s: %s",
-			conn.RemoteAddr().String(),
+			username,
 			text,
 		)
 
@@ -105,7 +117,9 @@ func (s *Server) handleClient(conn net.Conn) {
 }
 
 func (s *Server) broadcast(message string) {
+
 	for conn := range s.Clients {
+
 		fmt.Fprintln(conn, message)
 	}
 }
